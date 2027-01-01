@@ -1,0 +1,42 @@
+name: Build ClipLite
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release exe
+        run: cargo build --release
+
+      - name: Download ffmpeg
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp
+          $dir = (Get-ChildItem ffmpeg-tmp -Directory | Select-Object -First 1).FullName
+          Copy-Item "$dir\bin\ffmpeg.exe" "target\release\ffmpeg.exe"
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\ClipLite | Out-Null
+          Copy-Item target\release\cliplite.exe dist\ClipLite\
+          Copy-Item target\release\ffmpeg.exe dist\ClipLite\
+          Compress-Archive -Path dist\ClipLite -DestinationPath ClipLite-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClipLite-windows
+          path: ClipLite-windows.zip
